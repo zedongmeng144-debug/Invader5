@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>射的ゲーム風スマホゲーム</title>
+<style>
+body { margin:0; background:black; overflow:hidden; touch-action:none; }
+canvas { display:block; margin:0 auto; background:#000; }
+#score { position:absolute; top:10px; left:10px; color:white; font-size:24px; font-family:sans-serif; }
+#gameover { position:absolute; top:50%; left:50%; transform:translate(-50%, -50%); color:red; font-size:48px; font-family:sans-serif; display:none; }
+</style>
+</head>
+<body>
+<div id="score">Score: 0</div>
+<div id="gameover">GAME OVER</div>
+<canvas id="gameCanvas"></canvas>
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+// 背景星（流れる）
+const stars = Array.from({length:100}, ()=>({x:Math.random()*canvas.width, y:Math.random()*canvas.height, size:Math.random()*2+1}));
+
+// プレイヤー
+const player = { width:60, height:20, x:canvas.width/2-30, y:canvas.height-50, color:'lime' };
+
+// 弾・敵・爆発
+let bullets=[], enemies=[], explosions=[];
+let score = 0, gameOver=false;
+
+// 敵生成
+function spawnEnemy(){
+  const size = 40;
+  const x = Math.random()*(canvas.width-size);
+  const y = -size;
+  const speed = Math.random()*2+1;
+  const hp = Math.floor(Math.random()*3)+1;
+  enemies.push({x,y,width:size,height:size,color:'red',hp,speed});
+}
+
+// タッチ操作
+let touchX=null;
+canvas.addEventListener("touchstart", e=>{ touchX=e.touches[0].clientX; shoot(); });
+canvas.addEventListener("touchmove", e=>{
+  const newX=e.touches[0].clientX;
+  const dx=newX-touchX;
+  player.x+=dx;
+  if(player.x<0) player.x=0;
+  if(player.x+player.width>canvas.width) player.x=canvas.width-player.width;
+  touchX=newX;
+});
+
+// 弾発射
+function shoot(){ if(!gameOver) bullets.push({ x:player.x+player.width/2-5, y:player.y, width:10, height:20, color:'yellow' }); }
+
+// 爆発
+function addExplosion(x,y){ explosions.push({x,y,frame:0,max:10,radius:20}); }
+
+// ゲームループ
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  // 背景星（流れる）
+  stars.forEach(s=>{
+    s.y+=1;
+    if(s.y>canvas.height) s.y=0;
+    ctx.fillStyle='white';
+    ctx.fillRect(s.x,s.y,s.size,s.size);
+  });
+
+  // プレイヤー
+  ctx.fillStyle=player.color; ctx.fillRect(player.x,player.y,player.width,player.height);
+
+  // 弾
+  bullets.forEach((b,i)=>{
+    b.y-=10;
+    ctx.fillStyle=b.color; ctx.fillRect(b.x,b.y,b.width,b.height);
+    if(b.y<0) bullets.splice(i,1);
+  });
+
+  // 敵
+  enemies.forEach((en,i)=>{
+    en.y+=en.speed;
+    // HPによる色
+    if(en.hp==3) en.color='red';
+    else if(en.hp==2) en.color='orange';
+    else en.color='yellow';
+    ctx.fillStyle=en.color; ctx.fillRect(en.x,en.y,en.width,en.height);
+    // 衝突判定
+    bullets.forEach((b,bi)=>{
+      if(b.x<en.x+en.width && b.x+b.width>en.x && b.y<en.y+en.height && b.y+b.height>en.y){
+        en.hp--; bullets.splice(bi,1);
+        if(en.hp<=0){ enemies.splice(i,1); addExplosion(en.x+en.width/2,en.y+en.height/2); score+=10; document.getElementById("score").innerText="Score: "+score; }
+      }
+    });
+    // プレイヤーに接触
+    if(en.y+en.height>=player.y && en.x+en.width>player.x && en.x<player.x+player.width){
+      addExplosion(player.x+player.width/2,player.y+player.height/2);
+      document.getElementById("gameover").style.display="block"; gameOver=true;
+    }
+    if(en.y>canvas.height) enemies.splice(i,1);
+  });
+
+  // 爆発
+  explosions.forEach((ex,i)=>{
+    ctx.beginPath();
+    ctx.arc(ex.x,ex.y,ex.radius*(ex.frame/ex.max),0,Math.PI*2);
+    ctx.fillStyle='orange'; ctx.fill();
+    ex.frame++;
+    if(ex.frame>ex.max) explosions.splice(i,1);
+  });
+
+  if(!gameOver){
+    if(Math.random()<0.02) spawnEnemy(); // ランダムに降る
+    requestAnimationFrame(draw);
+  }
+}
+
+draw();
+</script>
+</body>
+</html>
